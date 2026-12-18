@@ -50,6 +50,9 @@ button span,article,h2{overflow-wrap:anywhere}
 .rating{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .rating button{justify-content:center;text-align:center;padding:14px 6px}
 .rating button:hover{color:white}
+.navigation{display:flex;gap:10px}
+.navigation button{justify-content:center;text-align:center;margin:10px 0;padding:14px 8px}
+.navigation .previous{width:auto;min-width:40%;white-space:nowrap;color:#d4bdff}
 @media(max-width:580px){section{grid-template-columns:1fr;gap:16px}header{margin-bottom:30px}button{padding:14px}main{padding-top:22px}}
 img{display:block;width:min(100%,340px);border-radius:16px;margin:12px auto}.tag{white-space:nowrap}@media(max-width:400px){.logo{font-size:16px}.tag{font-size:12px}}.back{width:auto;padding:6px 12px;font-size:15px;color:#cebdff}</style>
 <main><header><button class="logo" onclick="leave()"><i>☘</i> Thực vật học</button><span class="tag">3 đề</span></header>
@@ -95,6 +98,7 @@ function choose(n){
 el('parts').innerHTML=groups.map((s,i)=>`<button onclick="start(${i})"><i>${i?String(i).padStart(2,'0'):'✦'}</i><span>${escapeText(s.name)}<small>${s.items.length} câu hỏi</small></span><em>→</em></button>`).join('');
 }
 let group,queue,index,errors,order,round,locked,finished;
+let attempts;
 function mix(list,toggle){
  const copy=[...list];
  if(el(toggle).checked) for(let i=copy.length-1;i>0;i--){
@@ -111,23 +115,32 @@ function start(i){
  group=groups[i];menu.hidden=true;view.hidden=false;round=0;finished=false;begin(group.items);
 }
 function begin(items){
- queue=mix(items,'shuffleQ');index=0;errors=[];round++;show();
+ queue=mix(items,'shuffleQ');index=0;errors=[];attempts=[];round++;show();
 }
 function figure(q){
  return q[5]?'<img alt="Hình minh họa câu '+q[6]+'" src="data:image/png;base64,'+q[5]+'">':'';
 }
 function show(){
- locked=false;
+ const attempt=attempts[index];
+ locked=attempt?.selected!==undefined;
  const q=queue[index];
  view.innerHTML=`<div class="row"><small>${escapeText(group.name)} · Vòng ${round}</small><b>Câu ${index+1}/${queue.length}</b></div>
- <progress aria-label="Số câu đã làm" value="${index}" max="${queue.length}"></progress>
+ <progress aria-label="Số câu đã làm" value="${written?index:attempts.filter(a=>a.selected!==undefined).length}" max="${queue.length}"></progress>
  <h2>${escapeText(written?q.prompt:q[0])}</h2>
- ${written?fillForm():choices(q)}<div id="feedback" role="status"></div>`;
+ ${written?fillForm():choices(q)}<div id="feedback" role="status"></div>
+ ${written?'':`<div class="navigation">
+ ${index>0?'<button class="previous" onclick="previous()">← Câu trước</button>':''}
+ <button class="primary" hidden onclick="advance()">${index+1===queue.length?'Xem kết quả':'Câu tiếp theo'} →</button></div>`}`;
+ if(locked)showAnswer(attempt.selected);
  window.scrollTo(0,0);
 }
+function previous(){
+ if(index>0){index--;show();}
+}
 function choices(q){
- order=mix([0,1,2,3],'shuffleA');
- return figure(q)+order.map((n,i)=>`<button onclick="answer(${i})"><i>${'ABCD'[i]}</i><span>${escapeText(q[1][n])}</span></button>`).join('');
+ attempts[index]??={order:mix([0,1,2,3],'shuffleA')};
+ order=attempts[index].order;
+ return figure(q)+'<div id="choices">'+order.map((n,i)=>`<button onclick="answer(${i})"><i>${'ABCD'[i]}</i><span>${escapeText(q[1][n])}</span></button>`).join('')+'</div>';
 }
 function fillForm(){
  return `<form onsubmit="event.preventDefault(); reveal()">
@@ -161,15 +174,21 @@ function rate(correct){
 function answer(i){
  if(locked)return;
  locked=true;
+ attempts[index].selected=i;
+ const q=queue[index];
+ if(order[i]!==q[2])errors.push({q,pick:q[1][order[i]]});
+ view.querySelector('progress').value=index+1;
+ showAnswer(i);
+ view.querySelector('.navigation').scrollIntoView({block:'nearest'});
+}
+function showAnswer(i){
  const q=queue[index],right=order.indexOf(q[2]),ok=i===right;
- if(!ok)errors.push({q,pick:q[1][order[i]]});
- view.querySelectorAll('button').forEach((button,k)=>{
+ el('choices').querySelectorAll('button').forEach((button,k)=>{
  button.disabled=true;
  if(k===right||k===i)button.className=k===right?'good':'bad';
  });
- view.querySelector('progress').value=index+1;
- el('feedback').innerHTML=`<article class="${ok?'good':'bad'}"><b>${ok?'Chính xác!':'Chưa đúng.'} Đáp án ${'ABCD'[right]}. ${escapeText(q[1][q[2]])}</b><p>${escapeText(q[3])}</p><p>${escapeText(q[4])}</p></article><button class="primary" onclick="advance()">${index+1===queue.length?'Xem kết quả':'Câu tiếp theo'} →</button>`;
- el('feedback').scrollIntoView({block:'nearest'});
+ el('feedback').innerHTML=`<article class="${ok?'good':'bad'}"><b>${ok?'Chính xác!':'Chưa đúng.'} Đáp án ${'ABCD'[right]}. ${escapeText(q[1][q[2]])}</b><p>${escapeText(q[3])}</p><p>${escapeText(q[4])}</p></article>`;
+ view.querySelector('.navigation .primary').hidden=false;
 }
 function review({q,pick}){
  if(written)return `<article><small>Câu ${q.number} trong tài liệu</small><b>${escapeText(q.prompt)}</b>${comparison(q,pick)}</article>`;
